@@ -15,13 +15,11 @@ body {
 }
 
 .content-area {
-  background-color: grey;
   display: flex;
   min-height: 100%;
 }
 
-#equations-area {
-  background-color: green;
+#equations-sidebar {
   padding: 1rem;
 }
 
@@ -29,7 +27,6 @@ body {
   margin-right: 0.5rem;
 }
 
-#graphing-area {
-  background-color: blue;
-  flex: 1;
+.error {
+  color: red;
 }
