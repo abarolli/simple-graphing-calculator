@@ -1,45 +1,51 @@
 "use client";
 
-import { Ref, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function Home() {
-  type GraphDimensions = {
+  type CoordinateBoundaries = {
     minX: number;
     maxX: number;
     minY: number;
     maxY: number;
   };
 
-  type Origin = {
+  type CoordinatePoint = {
     x: number;
     y: number;
+  };
+
+  type Dimensions = {
+    w: number;
+    h: number;
   };
 
   let [expression, setExpression] = useState("");
   let [error, setError] = useState(false);
   let [pairs, setPairs] = useState<number[][]>([]);
   let [sidebarWidth, setSidebarWidth] = useState(300);
-  let [dimensions, setDimensions] = useState<GraphDimensions>({
+  let [boundaries, setBoundaries] = useState<CoordinateBoundaries>({
     minX: -10,
     maxX: 10,
     minY: -6,
     maxY: 6,
   });
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  let [canvasWidth, setCanvasWidth] = useState(
-    window.innerWidth - sidebarWidth
-  );
-  let [canvasHeight, setCanvasHeight] = useState(window.innerHeight);
-  let [origin, setOrigin] = useState<Origin>({
-    x: canvasWidth + 1000,
-    y: canvasHeight,
+  let [canvasDimensions, setCanvasDimensions] = useState<Dimensions>({
+    w: window.innerWidth - sidebarWidth,
+    h: window.innerHeight,
   });
+
+  let [origin, setOrigin] = useState<CoordinatePoint>({
+    x: canvasDimensions.w / 2,
+    y: canvasDimensions.h / 2,
+  });
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const getXAxisPosition = (): number => {
     let xAxisPosition;
-    if (origin.y > canvasHeight) {
-      xAxisPosition = canvasHeight;
+    if (origin.y > canvasDimensions.h) {
+      xAxisPosition = canvasDimensions.h;
     } else if (origin.y < 0) {
       xAxisPosition = 0;
     } else {
@@ -51,9 +57,9 @@ export default function Home() {
 
   const getYAxisPosition = (): number => {
     let yAxisPosition;
-    if (origin.x > canvasWidth) {
-      yAxisPosition = canvasWidth;
-    } else if (origin.y < 0) {
+    if (origin.x > canvasDimensions.w) {
+      yAxisPosition = canvasDimensions.w;
+    } else if (origin.x < 0) {
       yAxisPosition = 0;
     } else {
       yAxisPosition = origin.x;
@@ -62,10 +68,56 @@ export default function Home() {
     return yAxisPosition;
   };
 
+  const getXLabelPosition = (xAxisPosition: number) => {
+    if (xAxisPosition === canvasDimensions.h) {
+      return xAxisPosition - 10;
+    } else {
+      return xAxisPosition + 10;
+    }
+  };
+
+  const getYLabelPosition = (yAxisPosition: number) => {
+    if (yAxisPosition === 0) {
+      return yAxisPosition + 10;
+    } else {
+      return yAxisPosition - 10;
+    }
+  };
+
+  const getXGridStartPosition = (scale: number): number => {
+    if (origin.x > canvasDimensions.w) {
+      return (
+        origin.x -
+        (Math.floor((origin.x - (canvasDimensions.w + 10)) / scale) * scale +
+          scale)
+      );
+    } else if (origin.x < 0) {
+      return origin.x + (Math.floor(-(origin.x + 10) / scale) * scale + scale);
+    } else {
+      return origin.x;
+    }
+  };
+
+  const getYGridStartPosition = (scale: number): number => {
+    if (origin.y > canvasDimensions.h) {
+      return (
+        origin.y -
+        (Math.floor((origin.y - (canvasDimensions.h + 10)) / scale) * scale +
+          scale)
+      );
+    } else if (origin.y < 0) {
+      return origin.y - (Math.floor(-(origin.y + 10) / scale) * scale + scale);
+    } else {
+      return origin.y;
+    }
+  };
+
   useEffect(() => {
     window.onresize = (e) => {
-      setCanvasWidth(window.innerWidth - sidebarWidth);
-      setCanvasHeight(window.innerHeight);
+      setCanvasDimensions({
+        w: window.innerWidth - sidebarWidth,
+        h: window.innerHeight,
+      });
     };
   }, []);
 
@@ -78,44 +130,41 @@ export default function Home() {
     const drawAxes = () => {
       ctx.beginPath();
 
-      // x-axis
       const xAxisPosition = getXAxisPosition();
-
       ctx.moveTo(0, xAxisPosition);
-      ctx.lineTo(canvasWidth, xAxisPosition);
+      ctx.lineTo(canvasDimensions.w, xAxisPosition);
 
       const yAxisPosition = getYAxisPosition();
       ctx.moveTo(yAxisPosition, 0);
-      ctx.lineTo(yAxisPosition, canvasHeight);
-      ctx.strokeStyle = "black";
+      ctx.lineTo(yAxisPosition, canvasDimensions.h);
+
+      ctx.strokeStyle = "red";
       ctx.stroke();
     };
 
     const drawLabels = (scale: number) => {
       ctx.fillStyle = "black";
 
-      const xAxisPosition = getXAxisPosition();
-      let xLabelPosition;
-      if (xAxisPosition === canvasHeight) {
-        xLabelPosition = xAxisPosition - 10;
-      } else {
-        xLabelPosition = xAxisPosition + 10;
+      const xLabelPosition = getXLabelPosition(getXAxisPosition());
+
+      // TODO: use the same technique used in drawGrid to find correct label
+      // position and do apropo math based on distance from origin
+      // to determine what number belongs at that line
+      const xStartPosition = getXGridStartPosition(scale);
+      for (let x = xStartPosition; x <= canvasDimensions.w; x += scale) {
+        ctx.fillText(((x - origin.x) / scale).toString(), x, xLabelPosition);
+      }
+      for (let x = xStartPosition; x >= 0; x -= scale) {
+        ctx.fillText(((x - origin.x) / scale).toString(), x, xLabelPosition);
       }
 
-      for (let i = -10; i <= canvasWidth; i += scale) {
-        ctx.fillText(i.toString(), i, xLabelPosition);
+      const yLabelPosition = getYLabelPosition(getYAxisPosition());
+      const yStartPosition = getYGridStartPosition(scale);
+      for (let y = yStartPosition; y <= canvasDimensions.h; y += scale) {
+        ctx.fillText(((origin.y - y) / scale).toString(), yLabelPosition, y);
       }
-
-      const yAxisPosition = getYAxisPosition();
-      let yLabelPosition;
-      if (yAxisPosition === 0) {
-        yLabelPosition = yAxisPosition + 10;
-      } else {
-        yLabelPosition = yAxisPosition - 10;
-      }
-
-      for (let i = -10; i <= canvasHeight; i += scale) {
-        ctx.fillText(i.toString(), yLabelPosition, i);
+      for (let y = yStartPosition; y >= 0; y -= scale) {
+        ctx.fillText(((origin.y - y) / scale).toString(), yLabelPosition, y);
       }
     };
 
@@ -126,27 +175,46 @@ export default function Home() {
       // scale is pixels per unit
 
       // vertical grid lines
-      for (let x = -10; x < canvasWidth; x += scale) {
+      let xStartPosition = getXGridStartPosition(scale);
+
+      for (let x = xStartPosition; x >= -10; x -= scale) {
+        console.log("Drawing vert line at x =", x);
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvasHeight);
+        ctx.lineTo(x, canvasDimensions.h);
+      }
+
+      for (let x = xStartPosition; x <= canvasDimensions.w + 10; x += scale) {
+        console.log("Drawing vert line at x =", x);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvasDimensions.h);
       }
 
       // horizontal grid lines
-      for (let y = -10; y < canvasHeight; y += scale) {
+
+      let yStartPosition = getYGridStartPosition(scale);
+
+      for (let y = yStartPosition; y >= -10; y -= scale) {
+        console.log("Drawing horizontal line at y =", y);
         ctx.moveTo(0, y);
-        ctx.lineTo(canvasWidth, y);
+        ctx.lineTo(canvasDimensions.w, y);
+      }
+
+      for (let y = yStartPosition; y <= canvasDimensions.h + 10; y += scale) {
+        console.log("Drawing horizontal line at y =", y);
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvasDimensions.w, y);
       }
 
       ctx.stroke();
     };
 
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    ctx.clearRect(0, 0, canvasDimensions.w, canvasDimensions.h);
 
     const scale = 50;
-    drawAxes();
     drawGrid(scale);
+    drawAxes();
     drawLabels(scale);
-  }, [canvasHeight, canvasWidth]);
+  }, [canvasDimensions]);
 
   const isBalanced = (): boolean => {
     const parentheses = [];
@@ -370,8 +438,8 @@ export default function Home() {
       </section>
       <canvas
         id="graphing-area"
-        width={canvasWidth}
-        height={canvasHeight}
+        width={canvasDimensions.w}
+        height={canvasDimensions.h}
         ref={canvasRef}
       ></canvas>
     </div>
