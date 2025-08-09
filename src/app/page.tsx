@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import evaluateExpression from "./services/mathExpressions";
 
 export default function Home() {
   type CoordinateBoundaries = {
@@ -208,212 +209,41 @@ export default function Home() {
       ctx.stroke();
     };
 
+    const drawFunction = (scale: number): void => {
+      if (pairs.length === 0) return;
+
+      ctx.fillStyle = "blue";
+
+      for (let [x, y] of pairs) {
+        // x = 1
+        const xPixelPosition = x * scale + origin.x;
+        const yPixelPosition = origin.y - y * scale;
+        const pointRadius = 2;
+        ctx.beginPath();
+        ctx.arc(xPixelPosition, yPixelPosition, pointRadius, 0, 2 * Math.PI);
+        ctx.fill();
+        console.log("Drawing point at ", xPixelPosition, yPixelPosition);
+      }
+    };
+
     ctx.clearRect(0, 0, canvasDimensions.w, canvasDimensions.h);
 
     const scale = 50;
     drawGrid(scale);
     drawAxes();
     drawLabels(scale);
-  }, [canvasDimensions]);
+    drawFunction(scale);
+  }, [canvasDimensions, pairs]);
 
-  const isBalanced = (): boolean => {
-    const parentheses = [];
-    for (let char of expression) {
-      if (char === "(") {
-        parentheses.push(char);
-      } else if (char === ")") {
-        if (parentheses.pop() !== "(") {
-          return false;
-        }
-      }
-    }
-
-    return parentheses.length === 0;
-  };
-
-  const isNum = (str: string): boolean => /^[0-9]+$/.test(str);
-
-  const isOperator = (char: string): boolean => "()**/+-".includes(char);
-
-  const identifyTokens = (): string[] => {
-    const res: string[] = [];
-    let num: string[] = [];
-
-    let i = 0;
-    while (i < expression.length) {
-      const token = expression[i];
-      if (isNum(token)) {
-        num.push(token);
-      } else if (token === "x") {
-        if (num.length > 0) {
-          res.push(num.splice(0, num.length).join(""));
-          res.push("*");
-        }
-        res.push("x");
-      } else if (isOperator(token)) {
-        if (num.length > 0) res.push(num.splice(0, num.length).join(""));
-
-        if (token === "*" && expression[i + 1] === "*") {
-          res.push("**");
-          i++;
-        } else {
-          res.push(token);
-        }
-      }
-
-      i++;
-    }
-
-    if (num.length > 0) {
-      res.push(num.join(""));
-    }
-
-    return res;
-  };
-
-  const translateToPostfix = (): string[] => {
-    const tokens: string[] = identifyTokens();
-
-    type Operator = "+" | "-" | "*" | "/" | "(" | ")" | "**";
-
-    const operatorDetails: {
-      [operator in Operator]?: {
-        precedence: number;
-        associativity: string;
-      };
-    } = {
-      "+": {
-        precedence: 2,
-        associativity: "left",
-      },
-      "-": {
-        precedence: 2,
-        associativity: "left",
-      },
-      "*": {
-        precedence: 3,
-        associativity: "left",
-      },
-      "/": {
-        precedence: 3,
-        associativity: "left",
-      },
-      "**": {
-        precedence: 4,
-        associativity: "right",
-      },
-    };
-
-    const output: string[] = [];
-    const operatorStack: Operator[] = [];
-
-    for (let token of tokens) {
-      if (isNum(token) || token === "x") {
-        output.push(token);
-        continue;
-      }
-
-      const currentOperator = token as Operator;
-      if (operatorStack.length === 0 || currentOperator === "(") {
-        operatorStack.push(currentOperator);
-        continue;
-      }
-
-      let lastOperator = operatorStack[operatorStack.length - 1];
-
-      if (currentOperator === ")") {
-        while (lastOperator !== "(") {
-          output.push(operatorStack.pop()!);
-          lastOperator = operatorStack[operatorStack.length - 1];
-        }
-        operatorStack.pop();
-      } else if (lastOperator === "(") {
-        operatorStack.push(currentOperator);
-      } else {
-        while (
-          lastOperator !== undefined &&
-          ((operatorStack.length > 0 &&
-            operatorDetails[currentOperator]!.precedence <
-              operatorDetails[lastOperator]!.precedence) ||
-            (operatorDetails[currentOperator]!.precedence ===
-              operatorDetails[lastOperator]!.precedence &&
-              operatorDetails[lastOperator]?.associativity === "left"))
-        ) {
-          output.push(operatorStack.pop()!);
-          lastOperator = operatorStack[operatorStack.length - 1];
-        }
-        operatorStack.push(currentOperator);
-      }
-    }
-
-    while (operatorStack.length > 0) {
-      output.push(operatorStack.pop()!);
-    }
-
-    return output;
-  };
-
-  const evaluatePostfix = (postfix: string[], xArg: number): number => {
-    const stack: number[] = [];
-
-    let a: number, b: number;
-
-    for (let token of postfix) {
-      switch (token) {
-        case "+":
-          stack.push(stack.pop()! + stack.pop()!);
-          break;
-
-        case "-":
-          a = stack.pop()!;
-          b = stack.pop()!;
-          stack.push(b - a);
-          break;
-
-        case "*":
-          stack.push(stack.pop()! * stack.pop()!);
-          break;
-
-        case "/":
-          a = stack.pop()!;
-          b = stack.pop()!;
-          stack.push(b / a);
-          break;
-
-        case "**":
-          a = stack.pop()!;
-          b = stack.pop()!;
-          stack.push(b ** a);
-          break;
-
-        case "x":
-          stack.push(xArg);
-          break;
-
-        default:
-          stack.push(parseInt(token));
-          break;
-      }
-    }
-
-    return stack.pop()!;
-  };
-
-  const evaluateExpression = () => {
+  const handleRunExpression = () => {
     setError(false);
 
-    if (!isBalanced()) {
+    const pairs = evaluateExpression(expression);
+    if (pairs === null) {
       setError(true);
-      return;
+    } else {
+      setPairs(pairs);
     }
-
-    const postfix = translateToPostfix();
-    const pairs: number[][] = [];
-    for (let i = 0; i < 4; i += 0.1) {
-      pairs.push([i, evaluatePostfix(postfix, i)]);
-    }
-
-    setPairs(pairs);
   };
 
   return (
@@ -429,7 +259,7 @@ export default function Home() {
               type="text"
               onChange={(e) => setExpression(e.target.value)}
             />
-            <button className="run-equation-btn" onClick={evaluateExpression}>
+            <button className="run-equation-btn" onClick={handleRunExpression}>
               Run
             </button>
           </div>
