@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import evaluateExpression from "./services/mathExpressions";
 
 export default function Home() {
-  type CoordinateBoundaries = {
+  type CoordinateLimits = {
     minX: number;
     maxX: number;
     minY: number;
@@ -25,7 +25,7 @@ export default function Home() {
   let [error, setError] = useState(false);
   let [pairs, setPairs] = useState<number[][]>([]);
   let [sidebarWidth, setSidebarWidth] = useState(300);
-  let [boundaries, setBoundaries] = useState<CoordinateBoundaries>({
+  let [boundaries, setBoundaries] = useState<CoordinateLimits>({
     minX: -10,
     maxX: 10,
     minY: -6,
@@ -113,12 +113,42 @@ export default function Home() {
     }
   };
 
+  const cartesianToPixel = (x: number, y: number, scale: number): number[] => {
+    return [x * scale + origin.x, origin.y - y * scale];
+  };
+
   useEffect(() => {
     window.onresize = (e) => {
       setCanvasDimensions({
         w: window.innerWidth - sidebarWidth,
         h: window.innerHeight,
       });
+    };
+
+    let isMouseDown = false;
+    let initialPosition: { x: number; y: number } = { x: 0, y: 0 };
+    const canvas = canvasRef.current!;
+    canvas.onmousedown = (e) => {
+      isMouseDown = true;
+      initialPosition.x = e.clientX;
+      initialPosition.y = e.clientY;
+    };
+
+    canvas.onmouseup = (e) => {
+      isMouseDown = false;
+    };
+
+    canvas.onmousemove = (e) => {
+      if (!isMouseDown) return;
+
+      const deltaX = e.clientX - initialPosition.x;
+      const deltaY = e.clientY - initialPosition.y;
+      initialPosition.x = e.clientX;
+      initialPosition.y = e.clientY;
+      setOrigin((current) => ({
+        x: current.x + deltaX,
+        y: current.y + deltaY,
+      }));
     };
   }, []);
 
@@ -139,18 +169,22 @@ export default function Home() {
       ctx.moveTo(yAxisPosition, 0);
       ctx.lineTo(yAxisPosition, canvasDimensions.h);
 
-      ctx.strokeStyle = "red";
+      ctx.strokeStyle = "black";
       ctx.stroke();
+    };
+
+    const drawPointAt = (x: number, y: number, scale: number) => {
+      const [xPixelPosition, yPixelPosition] = cartesianToPixel(x, y, scale);
+      const pointRadius = 2;
+      ctx.beginPath();
+      ctx.arc(xPixelPosition, yPixelPosition, pointRadius, 0, 2 * Math.PI);
+      ctx.fill();
     };
 
     const drawLabels = (scale: number) => {
       ctx.fillStyle = "black";
 
       const xLabelPosition = getXLabelPosition(getXAxisPosition());
-
-      // TODO: use the same technique used in drawGrid to find correct label
-      // position and do apropo math based on distance from origin
-      // to determine what number belongs at that line
       const xStartPosition = getXGridStartPosition(scale);
       for (let x = xStartPosition; x <= canvasDimensions.w; x += scale) {
         ctx.fillText(((x - origin.x) / scale).toString(), x, xLabelPosition);
@@ -215,14 +249,7 @@ export default function Home() {
       ctx.fillStyle = "blue";
 
       for (let [x, y] of pairs) {
-        // x = 1
-        const xPixelPosition = x * scale + origin.x;
-        const yPixelPosition = origin.y - y * scale;
-        const pointRadius = 2;
-        ctx.beginPath();
-        ctx.arc(xPixelPosition, yPixelPosition, pointRadius, 0, 2 * Math.PI);
-        ctx.fill();
-        console.log("Drawing point at ", xPixelPosition, yPixelPosition);
+        drawPointAt(x, y, scale);
       }
     };
 
@@ -233,7 +260,7 @@ export default function Home() {
     drawAxes();
     drawLabels(scale);
     drawFunction(scale);
-  }, [canvasDimensions, pairs]);
+  }, [canvasDimensions, pairs, origin]);
 
   const handleRunExpression = () => {
     setError(false);
