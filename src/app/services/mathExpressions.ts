@@ -185,14 +185,19 @@ const evaluatePostfix = (postfix: string[], xArg: number): number => {
   return stack.pop()!;
 };
 
-const evaluateExpression = (infixExpression: string): null | number[][] => {
+const evaluateExpression = (
+  infixExpression: string,
+  from: number,
+  to: number,
+  step: number
+): null | number[][] => {
   if (!isBalanced(infixExpression)) {
     return null;
   }
 
   const postfix = translateToPostfix(infixExpression);
   const pairs: number[][] = [];
-  for (let i = -10; i <= 10; i += 0.1) {
+  for (let i = from; i < to; i += step) {
     pairs.push([i, evaluatePostfix(postfix, i)]);
   }
 
