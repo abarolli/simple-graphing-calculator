@@ -147,9 +147,13 @@ const evaluatePostfix = (postfix: string[], xArg: number): number => {
         break;
 
       case "-":
-        a = stack.pop()!;
-        b = stack.pop()!;
-        stack.push(b - a);
+        if (stack.length === 1) {
+          stack.push(-stack.pop()!);
+        } else {
+          a = stack.pop()!;
+          b = stack.pop()!;
+          stack.push(b - a);
+        }
         break;
 
       case "*":
