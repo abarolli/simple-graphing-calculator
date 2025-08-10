@@ -23,14 +23,7 @@ export default function Home() {
 
   let [expression, setExpression] = useState("");
   let [error, setError] = useState(false);
-  let [pairs, setPairs] = useState<number[][]>([]);
   let [sidebarWidth, setSidebarWidth] = useState(300);
-  let [boundaries, setBoundaries] = useState<CoordinateLimits>({
-    minX: -10,
-    maxX: 10,
-    minY: -6,
-    maxY: 6,
-  });
   let [canvasDimensions, setCanvasDimensions] = useState<Dimensions>({
     w: window.innerWidth - sidebarWidth,
     h: window.innerHeight,
@@ -40,6 +33,7 @@ export default function Home() {
     x: canvasDimensions.w / 2,
     y: canvasDimensions.h / 2,
   });
+  let [scale, setScale] = useState(100);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -85,7 +79,7 @@ export default function Home() {
     }
   };
 
-  const getXGridStartPosition = (scale: number): number => {
+  const getXGridStartPosition = (): number => {
     if (origin.x > canvasDimensions.w) {
       return (
         origin.x -
@@ -99,7 +93,7 @@ export default function Home() {
     }
   };
 
-  const getYGridStartPosition = (scale: number): number => {
+  const getYGridStartPosition = (): number => {
     if (origin.y > canvasDimensions.h) {
       return (
         origin.y -
@@ -113,8 +107,28 @@ export default function Home() {
     }
   };
 
-  const cartesianToPixel = (x: number, y: number, scale: number): number[] => {
+  const cartesianToPixel = (x: number, y: number): number[] => {
     return [x * scale + origin.x, origin.y - y * scale];
+  };
+
+  const getCoordinateLimits = (): CoordinateLimits => {
+    let minX, minY, maxX, maxY;
+    if (origin.x < 0) {
+      minX = Math.floor(-origin.x / scale);
+      maxX = Math.ceil(minX + canvasDimensions.w / scale);
+    } else if (origin.x > canvasDimensions.w) {
+      maxX = -Math.floor((origin.x - canvasDimensions.w) / scale);
+      minX = Math.floor(maxX - canvasDimensions.w / scale);
+    } else {
+      minX = -Math.ceil(origin.x / scale);
+      maxX = Math.ceil((canvasDimensions.w - origin.x) / scale);
+    }
+
+    // TODO: implement the above steps for y
+    minY = 0;
+    maxY = 0;
+
+    return { minX, minY, maxX, maxY };
   };
 
   useEffect(() => {
@@ -150,6 +164,16 @@ export default function Home() {
         y: current.y + deltaY,
       }));
     };
+
+    canvas.onwheel = (e) => {
+      setScale((current) => {
+        if (e.deltaY > 0) {
+          return Math.max(25, current - e.deltaY);
+        } else {
+          return Math.min(100, current - e.deltaY);
+        }
+      });
+    };
   }, []);
 
   useEffect(() => {
@@ -173,44 +197,60 @@ export default function Home() {
       ctx.stroke();
     };
 
-    const drawPointAt = (x: number, y: number, scale: number) => {
-      const [xPixelPosition, yPixelPosition] = cartesianToPixel(x, y, scale);
+    const drawPointAt = (x: number, y: number) => {
+      const [xPixelPosition, yPixelPosition] = cartesianToPixel(x, y);
       const pointRadius = 2;
       ctx.beginPath();
       ctx.arc(xPixelPosition, yPixelPosition, pointRadius, 0, 2 * Math.PI);
       ctx.fill();
     };
 
-    const drawLabels = (scale: number) => {
+    const drawLabels = () => {
       ctx.fillStyle = "black";
 
       const xLabelPosition = getXLabelPosition(getXAxisPosition());
-      const xStartPosition = getXGridStartPosition(scale);
+      const xStartPosition = getXGridStartPosition();
       for (let x = xStartPosition; x <= canvasDimensions.w; x += scale) {
-        ctx.fillText(((x - origin.x) / scale).toString(), x, xLabelPosition);
+        ctx.fillText(
+          Math.round((x - origin.x) / scale).toString(),
+          x,
+          xLabelPosition
+        );
       }
       for (let x = xStartPosition; x >= 0; x -= scale) {
-        ctx.fillText(((x - origin.x) / scale).toString(), x, xLabelPosition);
+        ctx.fillText(
+          Math.round((x - origin.x) / scale).toString(),
+          x,
+          xLabelPosition
+        );
       }
 
       const yLabelPosition = getYLabelPosition(getYAxisPosition());
-      const yStartPosition = getYGridStartPosition(scale);
+      const yStartPosition = getYGridStartPosition();
       for (let y = yStartPosition; y <= canvasDimensions.h; y += scale) {
-        ctx.fillText(((origin.y - y) / scale).toString(), yLabelPosition, y);
+        ctx.fillText(
+          Math.round((origin.y - y) / scale).toString(),
+          yLabelPosition,
+          y
+        );
       }
       for (let y = yStartPosition; y >= 0; y -= scale) {
-        ctx.fillText(((origin.y - y) / scale).toString(), yLabelPosition, y);
+        ctx.fillText(
+          Math.round((origin.y - y) / scale).toString(),
+          yLabelPosition,
+          y
+        );
       }
     };
 
-    const drawGrid = (scale: number) => {
+    const drawGrid = () => {
       ctx.strokeStyle = "#e0e0e0";
       ctx.beginPath();
 
       // scale is pixels per unit
 
       // vertical grid lines
-      let xStartPosition = getXGridStartPosition(scale);
+      let xStartPosition = getXGridStartPosition();
 
       for (let x = xStartPosition; x >= -10; x -= scale) {
         console.log("Drawing vert line at x =", x);
@@ -226,7 +266,7 @@ export default function Home() {
 
       // horizontal grid lines
 
-      let yStartPosition = getYGridStartPosition(scale);
+      let yStartPosition = getYGridStartPosition();
 
       for (let y = yStartPosition; y >= -10; y -= scale) {
         console.log("Drawing horizontal line at y =", y);
@@ -243,35 +283,27 @@ export default function Home() {
       ctx.stroke();
     };
 
-    const drawFunction = (scale: number): void => {
-      if (pairs.length === 0) return;
+    const drawFunction = (): void => {
+      if (expression.length === 0) return;
+
+      const { minX, maxX } = getCoordinateLimits();
+      const pairs = evaluateExpression(expression, minX, maxX, 0.01);
+      if (pairs === null) return;
 
       ctx.fillStyle = "blue";
 
       for (let [x, y] of pairs) {
-        drawPointAt(x, y, scale);
+        drawPointAt(x, y);
       }
     };
 
     ctx.clearRect(0, 0, canvasDimensions.w, canvasDimensions.h);
 
-    const scale = 50;
-    drawGrid(scale);
+    drawGrid();
     drawAxes();
-    drawLabels(scale);
-    drawFunction(scale);
-  }, [canvasDimensions, pairs, origin]);
-
-  const handleRunExpression = () => {
-    setError(false);
-
-    const pairs = evaluateExpression(expression);
-    if (pairs === null) {
-      setError(true);
-    } else {
-      setPairs(pairs);
-    }
-  };
+    drawLabels();
+    drawFunction();
+  }, [canvasDimensions, origin, scale, expression]);
 
   return (
     <div className="content-area">
@@ -286,9 +318,6 @@ export default function Home() {
               type="text"
               onChange={(e) => setExpression(e.target.value)}
             />
-            <button className="run-equation-btn" onClick={handleRunExpression}>
-              Run
-            </button>
           </div>
           {error && <div className="error">Could not evaluate expression.</div>}
         </div>
