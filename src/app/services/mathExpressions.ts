@@ -15,16 +15,34 @@ const isBalanced = (expression: string): boolean => {
 
 const isNum = (str: string): boolean => /^[0-9]+$/.test(str);
 
-const isOperator = (char: string): boolean => "()**/+-".includes(char);
+const isArithmeticOperator = (char: string): boolean =>
+  "()**/+-".includes(char);
 
-const identifyTokens = (expression: string): string[] => {
+const getTrigFunctionAt = (expression: string, i: number): string | null => {
+  let trigFuncs = new Set(["cos", "sin", "tan", "acos", "asin", "atan"]);
+
+  if (trigFuncs.has(expression.substring(i, i + 3))) {
+    return expression.substring(i, i + 3);
+  } else if (trigFuncs.has(expression.substring(i, i + 4))) {
+    return expression.substring(i, i + 4);
+  } else {
+    return null;
+  }
+};
+
+const identifyTokens = (expression: string): string[] | null => {
   const res: string[] = [];
   let num: string[] = [];
 
   let i = 0;
   while (i < expression.length) {
     const token = expression[i];
-    if (isNum(token)) {
+    if (token === " ") {
+      i++;
+      continue;
+    }
+
+    if (isNum(token) || token === ".") {
       num.push(token);
     } else if (token === "x") {
       if (num.length > 0) {
@@ -32,7 +50,7 @@ const identifyTokens = (expression: string): string[] => {
         res.push("*");
       }
       res.push("x");
-    } else if (isOperator(token)) {
+    } else if (isArithmeticOperator(token)) {
       if (num.length > 0) res.push(num.splice(0, num.length).join(""));
 
       if (token === "*" && expression[i + 1] === "*") {
@@ -41,6 +59,15 @@ const identifyTokens = (expression: string): string[] => {
       } else {
         res.push(token);
       }
+    } else if (getTrigFunctionAt(expression, i) !== null) {
+      if (num.length > 0) res.push(num.splice(0, num.length).join(""));
+      const trigFunc = getTrigFunctionAt(expression, i)!;
+      res.push(trigFunc);
+      i += trigFunc.length - 1;
+    } else {
+      console.log("could not identify all tokens");
+      console.log("Bad token at ", i);
+      return null;
     }
 
     i++;
@@ -53,10 +80,27 @@ const identifyTokens = (expression: string): string[] => {
   return res;
 };
 
-const translateToPostfix = (infixExpression: string): string[] => {
-  const tokens: string[] = identifyTokens(infixExpression);
+const translateToPostfix = (infixExpression: string): string[] | null => {
+  const tokens: string[] | null = identifyTokens(infixExpression);
 
-  type Operator = "+" | "-" | "*" | "/" | "(" | ")" | "**";
+  if (tokens === null) {
+    return null;
+  }
+
+  type Operator =
+    | "+"
+    | "-"
+    | "*"
+    | "/"
+    | "("
+    | ")"
+    | "**"
+    | "cos"
+    | "sin"
+    | "tan"
+    | "acos"
+    | "asin"
+    | "atan";
 
   const operatorDetails: {
     [key in Operator]?: {
@@ -84,13 +128,37 @@ const translateToPostfix = (infixExpression: string): string[] => {
       precedence: 4,
       associativity: "right",
     },
+    cos: {
+      precedence: 5,
+      associativity: "none",
+    },
+    sin: {
+      precedence: 5,
+      associativity: "none",
+    },
+    tan: {
+      precedence: 5,
+      associativity: "none",
+    },
+    acos: {
+      precedence: 5,
+      associativity: "none",
+    },
+    asin: {
+      precedence: 5,
+      associativity: "none",
+    },
+    atan: {
+      precedence: 5,
+      associativity: "none",
+    },
   };
 
   const output: string[] = [];
   const operatorStack: Operator[] = [];
 
   for (let token of tokens) {
-    if (isNum(token) || token === "x") {
+    if (!isNaN(parseFloat(token)) || token === "x") {
       output.push(token);
       continue;
     }
@@ -172,12 +240,36 @@ const evaluatePostfix = (postfix: string[], xArg: number): number => {
         stack.push(b ** a);
         break;
 
+      case "cos":
+        stack.push(Math.cos(stack.pop()!));
+        break;
+
+      case "sin":
+        stack.push(Math.sin(stack.pop()!));
+        break;
+
+      case "tan":
+        stack.push(Math.tan(stack.pop()!));
+        break;
+
+      case "acos":
+        stack.push(Math.acos(stack.pop()!));
+        break;
+
+      case "asin":
+        stack.push(Math.asin(stack.pop()!));
+        break;
+
+      case "atan":
+        stack.push(Math.atan(stack.pop()!));
+        break;
+
       case "x":
         stack.push(xArg);
         break;
 
       default:
-        stack.push(parseInt(token));
+        stack.push(parseFloat(token));
         break;
     }
   }
@@ -196,6 +288,10 @@ const evaluateExpression = (
   }
 
   const postfix = translateToPostfix(infixExpression);
+  if (postfix === null) {
+    return null;
+  }
+
   const pairs: number[][] = [];
   for (let i = from; i < to; i += step) {
     pairs.push([i, evaluatePostfix(postfix, i)]);
